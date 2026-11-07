@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html https://dashboard.render.com/="pt-BR">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -16,7 +16,7 @@
     input,select{width:100%;padding:13px 14px;border-radius:12px;border:1px solid #5b5684;background:#14122b;color:white;font:inherit}
     button{border:0;border-radius:12px;padding:13px 16px;font:inherit;font-weight:750;cursor:pointer;background:#a99cff;color:#191433}
     button:hover{filter:brightness(1.07)}button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#3c375f;color:white}.option{width:100%;text-align:left;background:#302b55;color:white;border:1px solid #575080;margin:6px 0}
-    .option:hover{background:#443c75}.muted{color:#b9b5d9;font-size:.92rem}.hidden{display:none!important}.pill{display:inline-block;border-radius:999px;background:#3a345e;padding:6px 10px;font-size:.82rem}
+    .option:hover{background:#443c75}.option.correct,.option.correct:hover{background:#176b45;border:2px solid #65e6a0;color:#fff}.option.incorrect,.option.incorrect:hover{background:#7a2936;border:2px solid #ff8795;color:#fff}.option.correct:disabled,.option.incorrect:disabled{opacity:1}.muted{color:#b9b5d9;font-size:.92rem}.hidden{display:none!important}.pill{display:inline-block;border-radius:999px;background:#3a345e;padding:6px 10px;font-size:.82rem}
     .code{font-size:clamp(2rem,8vw,3.5rem);font-weight:900;letter-spacing:.16em;color:#fff}.players{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
     .player{background:#302b55;padding:10px 12px;border-radius:10px;overflow-wrap:anywhere}.rankrow{display:flex;justify-content:space-between;gap:12px;padding:12px;background:#302b55;border-radius:10px;margin:7px 0}
     .feedback{padding:12px;border-radius:12px;background:#302b55;margin-top:12px}.bar{height:8px;background:#49436c;border-radius:99px;overflow:hidden;margin:12px 0}.bar>div{height:100%;width:100%;background:#a99cff;transition:width 1s linear}
@@ -113,7 +113,7 @@
   const $ = id => document.getElementById(id);
   const sections = ["home","hostLobby","playerLobby","questionCard","finishedCard"];
   let role = null, roomCode = null, endsAt = null, timerInterval = null, locked = false;
-  let currentQuestion = 0, totalQuestions = 0;
+  let currentQuestion = 0, totalQuestions = 0, currentOptions = [], selectedAnswer = null;
   let roomJoinUrl = "";
   const show = id => sections.forEach(s => $(s).classList.toggle("hidden", s !== id));
   const notice = (id, text, cls="") => { $(id).textContent = text || ""; $(id).className = "notice " + cls; };
@@ -161,13 +161,21 @@
       b.addEventListener("click", () => {
         if (role !== "player" || locked) return;
         locked = true;
+        selectedAnswer = i;
         [...$("answerOptions").querySelectorAll("button")].forEach(x => x.disabled = true);
         socket.emit("player-answer", { answer: i }, result => {
           if (!result || !result.ok) {
             notice("answerNotice", result?.error || "Não foi possível enviar a resposta.", "bad");
             return;
           }
-          notice("answerNotice", result.correct ? "Resposta enviada! Você acertou." : "Resposta enviada! Continue na próxima.", result.correct ? "success" : "");
+          const buttons = [...$("answerOptions").querySelectorAll("button")];
+          buttons.forEach((button, index) => {
+            button.classList.remove("correct", "incorrect");
+            if (index === result.correctIndex) button.classList.add("correct");
+            if (index === selectedAnswer && !result.correct) button.classList.add("incorrect");
+            button.textContent = `${String.fromCharCode(65+index)}. ${currentOptions[index]}${index === result.correctIndex ? " ✓ — correta" : ""}${index === selectedAnswer ? " — sua resposta" : ""}`;
+          });
+          notice("answerNotice", result.correct ? "Você acertou! ✅" : "Você errou. Veja a resposta correta em verde. ❌", result.correct ? "success" : "bad");
         });
       });
       $("answerOptions").appendChild(b);
@@ -253,7 +261,7 @@
     $("answerCount").textContent = `Respostas recebidas: ${data.answered} de ${data.total}`;
   });
   socket.on("question-start", data => {
-    currentQuestion = data.questionIndex; totalQuestions = data.totalQuestions; locked = false;
+    currentQuestion = data.questionIndex; totalQuestions = data.totalQuestions; locked = false; selectedAnswer = null; currentOptions = data.options.slice();
     show("questionCard");
     $("questionNumber").textContent = `Pergunta ${currentQuestion+1} de ${totalQuestions}`;
     $("questionText").textContent = data.question;
@@ -268,7 +276,18 @@
   });
   socket.on("question-result", data => {
     stopTimer();
-    $("answerOptions").classList.add("hidden");
+    // Mostra todas as alternativas no resultado: correta em verde e incorretas em vermelho.
+    $("answerOptions").classList.remove("hidden");
+    [...$("answerOptions").querySelectorAll("button")].forEach((button, i) => {
+      button.disabled = true;
+      button.classList.remove("correct", "incorrect");
+      const isCorrect = i === data.correctIndex;
+      button.classList.add(isCorrect ? "correct" : "incorrect");
+      const letter = String.fromCharCode(65 + i);
+      const marker = isCorrect ? " ✓" : " ✗";
+      const chosenLabel = role === "player" && selectedAnswer === i ? " — sua resposta" : "";
+      button.textContent = `${letter}. ${currentOptions[i]}${marker}${chosenLabel}`;
+    });
     $("explanation").classList.remove("hidden");
     $("explanation").textContent = `Resposta correta: ${String.fromCharCode(65+data.correctIndex)}. ${data.explanation}`;
     renderRanking(data.players, "finalRanking");
