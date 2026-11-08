@@ -1,5 +1,5 @@
 <!doctype html>
-<html https://dashboard.render.com/="pt-BR">
+<html lang="pt-BR">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -39,6 +39,11 @@
         <input id="hostName" maxlength="18" placeholder="Ex.: Professor(a)">
         <label for="duration">Tempo por pergunta</label>
         <select id="duration"><option value="15">15 segundos</option><option value="20" selected>20 segundos</option><option value="30">30 segundos</option><option value="45">45 segundos</option><option value="60">60 segundos</option></select>
+        <label for="difficulty">Dificuldade das perguntas</label>
+        <select id="difficulty"><option value="easy">Fácil</option><option value="medium" selected>Médio</option><option value="hard">Difícil</option></select>
+        <label for="questionCount">Quantidade de perguntas</label>
+        <select id="questionCount"><option value="5">5 perguntas</option><option value="10" selected>10 perguntas</option><option value="15">15 perguntas</option><option value="20">20 perguntas</option></select>
+        <p class="muted" id="questionCountHelp">No nível médio, você pode escolher até 15 perguntas.</p>
         <button id="createBtn" style="width:100%;margin-top:14px">Criar sala de apresentador</button>
       </div>
       <div>
@@ -182,11 +187,32 @@
     });
   }
 
+  function updateQuestionCountOptions() {
+    const difficulty = $("difficulty").value;
+    const choices = difficulty === "easy" ? [5] : difficulty === "medium" ? [5, 10, 15] : [5, 10, 15, 20];
+    const select = $("questionCount");
+    const previous = Number(select.value);
+    select.innerHTML = "";
+    choices.forEach(n => {
+      const option = document.createElement("option");
+      option.value = String(n);
+      option.textContent = `${n} pergunta${n === 1 ? "" : "s"}`;
+      select.appendChild(option);
+    });
+    select.value = String(choices.includes(previous) ? previous : choices[choices.length - 1]);
+    const help = difficulty === "easy" ? "O nível fácil tem 8 perguntas disponíveis; escolha 5 para esta partida." : difficulty === "medium" ? "O nível médio permite até 15 perguntas." : "O nível difícil permite até 20 perguntas.";
+    $("questionCountHelp").textContent = help;
+  }
+  $("difficulty").addEventListener("change", updateQuestionCountOptions);
+  updateQuestionCountOptions();
+
   $("createBtn").addEventListener("click", () => {
     notice("homeNotice", "");
     socket.emit("host-create", {
       name: $("hostName").value,
-      durationSeconds: Number($("duration").value)
+      durationSeconds: Number($("duration").value),
+      difficulty: $("difficulty").value,
+      questionCount: Number($("questionCount").value)
     }, result => {
       if (!result?.ok) return notice("homeNotice", "Não foi possível criar a sala. Tente novamente.", "bad");
       role = "host"; roomCode = result.code; show("hostLobby");
@@ -200,7 +226,7 @@
       } else {
         $("qrcode").textContent = "QR Code indisponível. Use o link abaixo.";
       }
-      notice("hostNotice", "Compartilhe o QR Code ou o link e espere os jogadores entrarem.");
+      notice("hostNotice", `Configuração: ${result.totalQuestions} perguntas • dificuldade ${({easy:"fácil",medium:"média",hard:"difícil"})[result.difficulty] || "média"}. Compartilhe o QR Code ou link e espere os jogadores entrarem.`);
     });
   });
 
@@ -311,4 +337,5 @@
 })();
 </script>
 </body>
-</html>
+  </html>
+  
